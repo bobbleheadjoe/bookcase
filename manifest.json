@@ -1,0 +1,10 @@
+{
+	"id": "bookcase",
+	"name": "Bookcase",
+	"version": "0.3.0",
+	"minAppVersion": "1.10.0",
+	"description": "Turns a Base into a bookcase: your books as spines on shelves, one shelf per group. Click a spine to pull the book out and see its cover.",
+	"author": "Mike Schmitz",
+	"authorUrl": "https://practicalpkm.com",
+	"isDesktopOnly": false
+}
