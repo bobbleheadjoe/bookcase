@@ -51,8 +51,8 @@ Everything stays in your vault. If your covers are web addresses, Bookcase loads
 
 ## Install
 
-1. Download `bookcase-<version>.zip` from the latest release.
-2. Unzip it into your vault's `.obsidian/plugins/` folder, so you end up with `.obsidian/plugins/bookcase/`.
+1. Download `main.js`, `manifest.json` and `styles.css` from the latest release.
+2. Put the three files in a new folder in your vault at `.obsidian/plugins/bookcase/`.
 3. Turn on **Bookcase** in Settings → Community plugins. Bases (a core plugin) needs to be on too.
 
 ## About

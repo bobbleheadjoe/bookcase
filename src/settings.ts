@@ -1,4 +1,5 @@
-import { App, PluginSettingTab, Setting, TFolder } from "obsidian";
+import { App, PluginSettingTab, TFolder } from "obsidian";
+import type { Setting, SettingDefinition, SettingDefinitionItem } from "obsidian";
 import type BookcasePlugin from "../main";
 
 export type BookSource = "auto" | "folder" | "tag" | "property";
@@ -61,166 +62,215 @@ export class BookcaseSettingTab extends PluginSettingTab {
 		private plugin: BookcasePlugin,
 	) {
 		super(app, plugin);
+		// The rows are first described before the saved settings have loaded, so describe them again once they have.
+		void plugin.ready.then(() => this.update());
 	}
 
-	display() {
-		const el = this.containerEl;
-		el.empty();
-		const s = this.plugin.settings;
-		const props = vaultProperties(this.app);
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		// Always read the settings through the plugin: this method first runs before they have loaded from disk.
+		const plugin = this.plugin;
+		// The vault's property names are only worked out when a row that lists them is drawn, once per drawing.
+		let found: string[] | null = null;
+		const props = () => (found ??= vaultProperties(this.app));
 		const save = async (redraw = false) => {
 			await this.plugin.saveSettings();
-			if (redraw) this.display();
+			if (redraw) this.update();
 		};
 
-		el.createEl("p", {
-			cls: "setting-item-description",
-			text: "These apply to every bookcase in this vault. Bookcase works most of it out on its own, so you only need to change something here if your book notes are set up differently. Each bookcase also has options of its own, such as book size: click the bookcase's name at its top left, then the arrow beside it.",
-		});
-
-		// ---------- which property is which ----------
-		new Setting(el).setName("Your book notes").setHeading();
-		const property = (key: PropertyKey, name: string, desc: string) =>
-			new Setting(el)
-				.setName(name)
-				.setDesc(desc)
-				.addDropdown((d) => {
+		const property = (key: PropertyKey, name: string, desc: string): SettingDefinition => ({
+			name,
+			desc,
+			render: (setting: Setting) => {
+				setting.addDropdown((d) => {
 					d.addOption("", "Automatic");
-					for (const p of props) d.addOption(p, p);
+					for (const p of props()) d.addOption(p, p);
 					// A property picked earlier that no note has any more still shows as picked.
-					if (s[key] && !props.includes(s[key])) d.addOption(s[key], s[key]);
-					d.setValue(s[key]).onChange(async (v) => {
-						s[key] = v;
+					if (plugin.settings[key] && !props().includes(plugin.settings[key])) d.addOption(plugin.settings[key], plugin.settings[key]);
+					d.setValue(plugin.settings[key]).onChange(async (v) => {
+						plugin.settings[key] = v;
 						await save();
 					});
 				});
-		property("cover", "Cover image", "The property that holds each book's cover: a link to an image in your vault, or a web address. Automatic looks for cover, coverUrl, localCoverImage, image, thumbnail and poster.");
-		property("title", "Title", "Automatic uses a note's title property if it has one, and its file name if it doesn't.");
-		property("author", "Author", "Shown beside the book and on its spine, and used to shelve books by last name. Automatic looks for author and authors.");
-		property("pages", "Page count", "Sets how thick each book is. Automatic looks for pages, totalPage, pageCount and the like.");
-
-		// ---------- the spine ----------
-		new Setting(el).setName("On the shelf").setHeading();
-		new Setting(el)
-			.setName("Author's last name on the spine")
-			.setDesc("Turn this off for spines with the title alone.")
-			.addToggle((t) =>
-				t.setValue(s.spineAuthor).onChange(async (v) => {
-					s.spineAuthor = v;
-					await save();
-				}),
-			);
-
-		// ---------- beside an open book ----------
-		new Setting(el).setName("Beside an open book").setHeading();
-		el.createEl("p", {
-			cls: "setting-item-description",
-			text: s.details.length
-				? "These properties show beside a book when you pull it out, in this order, on every bookcase in the vault. A book that doesn't have one of them just leaves it out."
-				: "Pick the properties to show beside a book when you pull it out. With none picked, each bookcase shows the ones chosen under Properties in its own toolbar.",
+			},
 		});
-		s.details.forEach((name, i) => {
-			const row = new Setting(el).setName(name);
-			if (i > 0)
+
+		const details: SettingDefinition[] = plugin.settings.details.map((name, i) => ({
+			name,
+			id: `detail-${name}`,
+			searchable: false,
+			render: (row: Setting) => {
+				if (i > 0)
+					row.addExtraButton((b) =>
+						b
+							.setIcon("arrow-up")
+							.setTooltip("Move up")
+							.onClick(async () => {
+								[plugin.settings.details[i - 1], plugin.settings.details[i]] = [plugin.settings.details[i], plugin.settings.details[i - 1]];
+								await save(true);
+							}),
+					);
+				if (i < plugin.settings.details.length - 1)
+					row.addExtraButton((b) =>
+						b
+							.setIcon("arrow-down")
+							.setTooltip("Move down")
+							.onClick(async () => {
+								[plugin.settings.details[i + 1], plugin.settings.details[i]] = [plugin.settings.details[i], plugin.settings.details[i + 1]];
+								await save(true);
+							}),
+					);
 				row.addExtraButton((b) =>
 					b
-						.setIcon("arrow-up")
-						.setTooltip("Move up")
+						.setIcon("x")
+						.setTooltip("Remove")
 						.onClick(async () => {
-							[s.details[i - 1], s.details[i]] = [s.details[i], s.details[i - 1]];
+							plugin.settings.details.splice(i, 1);
 							await save(true);
 						}),
 				);
-			if (i < s.details.length - 1)
-				row.addExtraButton((b) =>
-					b
-						.setIcon("arrow-down")
-						.setTooltip("Move down")
-						.onClick(async () => {
-							[s.details[i + 1], s.details[i]] = [s.details[i], s.details[i + 1]];
-							await save(true);
-						}),
-				);
-			row.addExtraButton((b) =>
-				b
-					.setIcon("x")
-					.setTooltip("Remove")
-					.onClick(async () => {
-						s.details.splice(i, 1);
-						await save(true);
-					}),
-			);
-		});
-		const left = props.filter((p) => !s.details.includes(p));
-		new Setting(el).setName("Add a property").addDropdown((d) => {
-			d.addOption("", left.length ? "Choose…" : "No more properties");
-			for (const p of left) d.addOption(p, p);
-			d.setValue("").onChange(async (v) => {
-				if (!v) return;
-				s.details.push(v);
-				await save(true);
-			});
-		});
+			},
+		}));
 
-		// ---------- create a bookcase ----------
-		new Setting(el).setName("Finding your books").setHeading();
-		new Setting(el)
-			.setName("Which notes are books")
-			.setDesc("Used by the Create a bookcase command. Automatic takes the notes that have a cover, or failing that the notes tagged #book or #books.")
-			.addDropdown((d) =>
-				d
-					.addOptions({ auto: "Automatic", folder: "Notes in a folder", tag: "Notes with a tag", property: "Notes with a property" })
-					.setValue(s.source)
-					.onChange(async (v) => {
-						s.source = v as BookSource;
-						s.sourceValue = "";
-						await save(true);
-					}),
-			);
-		if (s.source === "folder") {
-			const folders = this.app.vault
-				.getAllLoadedFiles()
-				.filter((f): f is TFolder => f instanceof TFolder && !f.isRoot())
-				.map((f) => f.path)
-				.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
-			new Setting(el)
-				.setName("Folder")
-				.setDesc("Notes in its subfolders count too.")
-				.addDropdown((d) => {
-					d.addOption("", "Choose…");
-					for (const f of folders) d.addOption(f, f);
-					if (s.sourceValue && !folders.includes(s.sourceValue)) d.addOption(s.sourceValue, s.sourceValue);
-					d.setValue(s.sourceValue).onChange(async (v) => {
-						s.sourceValue = v;
-						await save();
-					});
-				});
-		} else if (s.source === "tag") {
-			new Setting(el)
-				.setName("Tag")
-				.setDesc("Tags nested under it count too.")
-				.addText((t) =>
-					t
-						.setPlaceholder("book")
-						.setValue(s.sourceValue)
-						.onChange(async (v) => {
-							s.sourceValue = v.trim().replace(/^#/, "");
-							await save();
-						}),
-				);
-		} else if (s.source === "property") {
-			new Setting(el)
-				.setName("Property")
-				.setDesc("Every note that has this property is a book.")
-				.addDropdown((d) => {
-					d.addOption("", "Choose…");
-					for (const p of props) d.addOption(p, p);
-					if (s.sourceValue && !props.includes(s.sourceValue)) d.addOption(s.sourceValue, s.sourceValue);
-					d.setValue(s.sourceValue).onChange(async (v) => {
-						s.sourceValue = v;
-						await save();
-					});
-				});
-		}
+		return [
+			{
+				name: " ",
+				id: "about",
+				searchable: false,
+				desc: "These apply to every bookcase in this vault. Bookcase works most of it out on its own, so you only need to change something here if your book notes are set up differently. Each bookcase also has options of its own, such as book size: click the bookcase's name at its top left, then the arrow beside it.",
+			},
+			{
+				type: "group",
+				heading: "Your book notes",
+				items: [
+					property("cover", "Cover image", "The property that holds each book's cover: a link to an image in your vault, or a web address. Automatic looks for cover, coverUrl, localCoverImage, image, thumbnail and poster."),
+					property("title", "Title", "Automatic uses a note's title property if it has one, and its file name if it doesn't."),
+					property("author", "Author", "Shown beside the book and on its spine, and used to shelve books by last name. Automatic looks for author and authors."),
+					property("pages", "Page count", "Sets how thick each book is. Automatic looks for pages, totalPage, pageCount and the like."),
+				],
+			},
+			{
+				type: "group",
+				heading: "On the shelf",
+				items: [
+					{
+						name: "Author's last name on the spine",
+						desc: "Turn this off for spines with the title alone.",
+						render: (setting: Setting) => {
+							setting.addToggle((t) =>
+								t.setValue(plugin.settings.spineAuthor).onChange(async (v) => {
+									plugin.settings.spineAuthor = v;
+									await save();
+								}),
+							);
+						},
+					},
+				],
+			},
+			{
+				type: "group",
+				heading: "Beside an open book",
+				items: [
+					{
+						name: " ",
+						id: "details-about",
+						searchable: false,
+						desc: plugin.settings.details.length
+							? "These properties show beside a book when you pull it out, in this order, on every bookcase in the vault. A book that doesn't have one of them just leaves it out."
+							: "Pick the properties to show beside a book when you pull it out. With none picked, each bookcase shows the ones chosen under Properties in its own toolbar.",
+					},
+					...details,
+					{
+						name: "Add a property",
+						render: (setting: Setting) => {
+							const left = props().filter((p) => !plugin.settings.details.includes(p));
+							setting.addDropdown((d) => {
+								d.addOption("", left.length ? "Choose…" : "No more properties");
+								for (const p of left) d.addOption(p, p);
+								d.setValue("").onChange(async (v) => {
+									if (!v) return;
+									plugin.settings.details.push(v);
+									await save(true);
+								});
+							});
+						},
+					},
+				],
+			},
+			{
+				type: "group",
+				heading: "Finding your books",
+				items: [
+					{
+						name: "Which notes are books",
+						desc: "Used by the Create a bookcase command. Automatic takes the notes that have a cover, or failing that the notes tagged #book or #books.",
+						render: (setting: Setting) => {
+							setting.addDropdown((d) =>
+								d
+									.addOptions({ auto: "Automatic", folder: "Notes in a folder", tag: "Notes with a tag", property: "Notes with a property" })
+									.setValue(plugin.settings.source)
+									.onChange(async (v) => {
+										plugin.settings.source = v as BookSource;
+										plugin.settings.sourceValue = "";
+										await save(true);
+									}),
+							);
+						},
+					},
+					{
+						name: "Folder",
+						desc: "Notes in its subfolders count too.",
+						visible: () => plugin.settings.source === "folder",
+						render: (setting: Setting) => {
+							const folders = this.app.vault
+								.getAllLoadedFiles()
+								.filter((f): f is TFolder => f instanceof TFolder && !f.isRoot())
+								.map((f) => f.path)
+								.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+							setting.addDropdown((d) => {
+								d.addOption("", "Choose…");
+								for (const f of folders) d.addOption(f, f);
+								if (plugin.settings.sourceValue && !folders.includes(plugin.settings.sourceValue)) d.addOption(plugin.settings.sourceValue, plugin.settings.sourceValue);
+								d.setValue(plugin.settings.sourceValue).onChange(async (v) => {
+									plugin.settings.sourceValue = v;
+									await save();
+								});
+							});
+						},
+					},
+					{
+						name: "Tag",
+						desc: "Tags nested under it count too.",
+						visible: () => plugin.settings.source === "tag",
+						render: (setting: Setting) => {
+							setting.addText((t) =>
+								t
+									.setPlaceholder("book")
+									.setValue(plugin.settings.sourceValue)
+									.onChange(async (v) => {
+										plugin.settings.sourceValue = v.trim().replace(/^#/, "");
+										await save();
+									}),
+							);
+						},
+					},
+					{
+						name: "Property",
+						desc: "Every note that has this property is a book.",
+						visible: () => plugin.settings.source === "property",
+						render: (setting: Setting) => {
+							setting.addDropdown((d) => {
+								d.addOption("", "Choose…");
+								for (const p of props()) d.addOption(p, p);
+								if (plugin.settings.sourceValue && !props().includes(plugin.settings.sourceValue)) d.addOption(plugin.settings.sourceValue, plugin.settings.sourceValue);
+								d.setValue(plugin.settings.sourceValue).onChange(async (v) => {
+									plugin.settings.sourceValue = v;
+									await save();
+								});
+							});
+						},
+					},
+				],
+			},
+		];
 	}
 }
