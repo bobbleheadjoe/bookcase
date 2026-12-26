@@ -119,7 +119,8 @@ export class BookcaseView extends BasesView implements HoverParent {
 		this.registerDomEvent(this.root, "mouseover", (e) => {
 			const book = this.bookAt(e.target);
 			// Only when the pointer first lands on a book, not as it moves across the book's own parts.
-			if (!book || (e.relatedTarget instanceof Node && book.el.contains(e.relatedTarget))) return;
+			// (What the pointer came from is always an element, or nothing.)
+			if (!book || book.el.contains(e.relatedTarget as Node | null)) return;
 			// Start loading the cover right away, so it's ready when the book turns.
 			this.coverImage(book);
 			// Lets Page preview show the note when you hold Cmd/Ctrl over a book, the same as a link in a Base.
@@ -444,7 +445,7 @@ export class BookcaseView extends BasesView implements HoverParent {
 
 	/** How many pixels a piece of spine text takes, measured without touching the page layout. */
 	private textWidth(text: string, kind: "title" | "author"): number {
-		this.pen ??= document.createElement("canvas").getContext("2d");
+		this.pen ??= createEl("canvas").getContext("2d");
 		if (!this.pen) return text.length * 7.4;
 		this.fonts ??= this.readFonts();
 		this.pen.font = this.fonts[kind];
@@ -452,7 +453,7 @@ export class BookcaseView extends BasesView implements HoverParent {
 	}
 
 	private readFonts() {
-		const probe = this.root.createDiv({ cls: "bkc-spine", attr: { style: "position:absolute;visibility:hidden;pointer-events:none" } });
+		const probe = this.root.createDiv({ cls: ["bkc-spine", "bkc-probe"] });
 		const fontOf = (cls: string) => {
 			const cs = getComputedStyle(probe.createSpan({ cls, text: "x" }));
 			return cs.fontFamily && cs.fontSize ? `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}` : "";
@@ -501,7 +502,8 @@ export class BookcaseView extends BasesView implements HoverParent {
 	}
 
 	private onClick(e: MouseEvent) {
-		const target = e.target instanceof Element ? e.target : null;
+		const node = e.targetNode;
+		const target = node?.nodeType === Node.ELEMENT_NODE ? (node as Element) : null;
 		if (!target) return;
 		const book = this.bookAt(target);
 		if (book) {
@@ -545,9 +547,10 @@ export class BookcaseView extends BasesView implements HoverParent {
 		if (e.altKey || e.ctrlKey || e.metaKey) return;
 		const book = this.bookAt(e.target);
 		if (!book) return;
-		const row = Array.from(book.section.row.querySelectorAll(".bkc-book"));
+		// Every book on a shelf is a button.
+		const row = Array.from(book.section.row.querySelectorAll<HTMLElement>(".bkc-book"));
 		const i = row.indexOf(book.el);
-		let to: Element | undefined;
+		let to: HTMLElement | undefined;
 		if (e.key === "ArrowRight") to = row[i + 1];
 		else if (e.key === "ArrowLeft") to = row[i - 1];
 		else if (e.key === "Home") to = row[0];
@@ -559,7 +562,7 @@ export class BookcaseView extends BasesView implements HoverParent {
 				const r = book.el.getBoundingClientRect();
 				const x = r.left + r.width / 2;
 				let best = Infinity;
-				for (const el of Array.from(next.row.querySelectorAll(".bkc-book"))) {
+				for (const el of Array.from(next.row.querySelectorAll<HTMLElement>(".bkc-book"))) {
 					const b = el.getBoundingClientRect();
 					const d = Math.abs(b.left + b.width / 2 - x);
 					if (d < best) {
@@ -570,7 +573,7 @@ export class BookcaseView extends BasesView implements HoverParent {
 			}
 		} else return;
 		e.preventDefault();
-		if (to instanceof HTMLElement) {
+		if (to) {
 			to.focus({ preventScroll: true });
 			to.scrollIntoView({ block: "nearest", inline: "nearest" });
 		}
@@ -641,11 +644,11 @@ export class BookcaseView extends BasesView implements HoverParent {
 		const room = book.section.row.clientWidth - Math.round(book.height * 0.66) - 44;
 		const most = Math.max(150, Math.min(INFO_WIDTH, room > 0 ? room : INFO_WIDTH));
 		const inner = info.firstElementChild as HTMLElement;
-		inner.style.width = "max-content";
-		inner.style.maxWidth = `${most}px`;
+		inner.style.setProperty("--bkc-mw", `${most}px`);
+		inner.addClass("is-measuring");
 		const natural = Math.ceil(inner.getBoundingClientRect().width);
-		inner.style.width = "";
-		inner.style.maxWidth = "";
+		inner.removeClass("is-measuring");
+		inner.style.removeProperty("--bkc-mw");
 		info.style.setProperty("--bkc-iw", `${Math.max(150, Math.min(most, natural || most))}px`);
 		if (animate) void info.offsetWidth; // so it opens from nothing instead of just appearing
 		info.addClass("is-shown");

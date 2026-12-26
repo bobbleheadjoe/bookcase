@@ -156,6 +156,13 @@
 	overflow: hidden;
 }
 
+/* A spine nobody sees, used once to read the fonts the spine text is set in. */
+.bkc-spine.bkc-probe {
+	position: absolute;
+	visibility: hidden;
+	pointer-events: none;
+}
+
 /* Two thin bands near the top and bottom, like a cloth binding. */
 .bkc-spine::before,
 .bkc-spine::after {
@@ -313,6 +320,12 @@
 	box-sizing: border-box;
 	padding: 0 18px 12px 18px;
 	text-align: left;
+}
+
+/* For a moment, while its text is measured: as wide as the text wants, up to the room there is. */
+.bkc-info-inner.is-measuring {
+	width: max-content;
+	max-width: var(--bkc-mw);
 }
 
 .bkc-info-title {

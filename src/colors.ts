@@ -39,7 +39,7 @@ const toHex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(
 export function dominantColor(img: HTMLImageElement): string | null {
 	const w = 36;
 	const h = 54;
-	const canvas = document.createElement("canvas");
+	const canvas = createEl("canvas");
 	canvas.width = w;
 	canvas.height = h;
 	const ctx = canvas.getContext("2d", { willReadFrequently: true });

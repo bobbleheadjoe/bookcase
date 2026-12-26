@@ -1,4 +1,5 @@
-import { App, BasesEntry, BasesPropertyId, ListValue, NullValue, TFile, Value, moment } from "obsidian";
+import { App, BasesEntry, BasesPropertyId, ListValue, NullValue, TFile, Value } from "obsidian";
+import { moment } from "./moment";
 
 /** A property value as plain text: link brackets and aliases removed, lists joined with commas. */
 export function valueText(value: Value | null | undefined): string {
