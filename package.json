@@ -1,6 +1,6 @@
 {
 	"name": "bookcase",
-	"version": "0.3.1",
+	"version": "0.3.2",
 	"description": "A Bases view that shows your books as spines on shelves. Click a spine to pull the book out and see its cover.",
 	"main": "main.js",
 	"scripts": {

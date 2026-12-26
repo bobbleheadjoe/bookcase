@@ -240,7 +240,7 @@ export class BookcaseView extends BasesView implements HoverParent {
 		this.openToken++;
 		this.io?.disconnect();
 		this.ro?.disconnect();
-		const W = this.root.win as Window & typeof globalThis;
+		const W = this.root.win as Window & typeof window;
 		this.io = new W.IntersectionObserver((items) => this.onVisible(items), { rootMargin: "300px" });
 		this.ro = new W.ResizeObserver((items) => {
 			for (const it of items) {

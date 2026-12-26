@@ -163,7 +163,7 @@ export class BookcaseSettingTab extends PluginSettingTab {
 		});
 
 		// ---------- create a bookcase ----------
-		new Setting(el).setName("Create a bookcase").setHeading();
+		new Setting(el).setName("Finding your books").setHeading();
 		new Setting(el)
 			.setName("Which notes are books")
 			.setDesc("Used by the Create a bookcase command. Automatic takes the notes that have a cover, or failing that the notes tagged #book or #books.")
